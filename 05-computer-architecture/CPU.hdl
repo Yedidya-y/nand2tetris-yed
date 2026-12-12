@@ -1,0 +1,52 @@
+/**
+ * The Hack CPU: executes the given instruction and computes the address of the next one.
+ * Built from the ALU, the A and D registers and the program counter.
+ */
+CHIP CPU {
+
+    IN  inM[16],
+        instruction[16],
+        reset;
+
+    OUT outM[16],
+        writeM,
+        addressM[15],
+        pc[15];
+
+    PARTS:
+    // Instruction type: bit 15 is 0 for an A-instruction, 1 for a C-instruction.
+    Not(in=instruction[15], out=ainst);
+    Not(in=ainst, out=cinst);
+
+    // A register: loaded by an A-instruction, or by a C-instruction with destination A.
+    And(a=cinst, b=instruction[5], out=alutoareg);
+    Mux16(a=instruction, b=totalalu, sel=alutoareg, out=Aregin);
+    Or(a=ainst, b=alutoareg, out=loadA);
+    ARegister(in=Aregin, load=loadA, out=totala, out[0..14]=addressM);
+
+    // Second ALU operand: A register or memory, chosen by the a-bit.
+    Mux16(a=totala, b=inM, sel=instruction[12], out=kindop);
+
+    // D register: loaded by a C-instruction with destination D.
+    And(a=cinst, b=instruction[4], out=loadD);
+    DRegister(in=totalalu, load=loadD, out=totald);
+
+    ALU(x=totald, y=kindop, zx=instruction[11], nx=instruction[10], zy=instruction[9], ny=instruction[8], f=instruction[7], no=instruction[6], out=totalalu, out=outM, zr=totalzr, ng=totalng);
+
+    // Write to memory only for a C-instruction with destination M.
+    And(a=cinst, b=instruction[3], out=writeM);
+
+    // Jump logic: compare the ALU flags with the jump bits.
+    And(a=totalzr, b=instruction[1], out=jeq);
+    And(a=totalng, b=instruction[2], out=jlt);
+    Or(a=totalzr, b=totalng, out=zeroOrNeg);
+    Not(in=zeroOrNeg, out=positive);
+    And(a=positive, b=instruction[0], out=jgt);
+    Or(a=jeq, b=jlt, out=jle);
+    Or(a=jle, b=jgt, out=jumpToA);
+    And(a=cinst, b=jumpToA, out=PCload);
+
+    // Program counter: jump to A, or advance to the next instruction.
+    Not(in=PCload, out=PCinc);
+    PC(in=totala, inc=PCinc, load=PCload, reset=reset, out[0..14]=pc);
+}
