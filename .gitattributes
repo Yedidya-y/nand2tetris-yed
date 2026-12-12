@@ -1,0 +1,2 @@
+# Course test scripts use .tst, which GitHub would otherwise count as Scilab.
+*.tst -linguist-detectable
